@@ -72,13 +72,15 @@ class Downloader:
 
         raise RuntimeError(f"Download failed: {url} DO ONE MORE TIME.")
 
-    async def download_video(self, urls, download_folder, filename):
+    async def download_video(self, urls, download_folder, headers):
         """Download video segments concurrently and show progress.
 
         Args:
             urls: Ordered list of direct segment URLs.
             download_folder: Folder where segment files are stored.
-            filename: Video name used by the caller.
+            headers: HTTP headers shared by all segment download requests.
+                Use this for values such as User-Agent, Referer, Cookie, or
+                other source-specific headers required by the server.
 
         Returns:
             A set of downloaded segment file paths.
@@ -103,9 +105,11 @@ class Downloader:
             sock_read=30
         )
 
+        # Apply shared request headers to every segment download in this session.
         async with aiohttp.ClientSession(
             connector=connector,
-            timeout=timeout
+            timeout=timeout,
+            headers=headers,
         ) as session:
             
             tasks = []
@@ -190,13 +194,16 @@ class Downloader:
 
         return renamed_files
 
-    def get_video(self, urls, output_folder, filename):
+    def get_video(self, urls, output_folder, filename, headers={}):
         """Download segments, merge them into an MP4 file, and clean up.
 
         Args:
             urls: Ordered list of direct segment URLs.
             output_folder: Folder where the final MP4 file will be saved.
             filename: Output file name without the .mp4 extension.
+            headers: Optional HTTP headers used for every segment request.
+                Pass headers when the source requires browser-like requests,
+                cookies, referer checks, or signed access metadata.
 
         Raises:
             FileExistsError: If the target MP4 file already exists.
@@ -214,8 +221,8 @@ class Downloader:
         if os.path.exists(output_file):
             raise FileExistsError(f"Output file already exists: {output_file}")
 
-        # Download segment files concurrently into a temporary folder.
-        downloaded_files = asyncio.run(self.download_video(urls, temp_folder, filename))
+        # Download segment files concurrently with the provided request headers.
+        downloaded_files = asyncio.run(self.download_video(urls, temp_folder, headers))
         
         if not downloaded_files:
             print("No files downloaded. Exiting...")
